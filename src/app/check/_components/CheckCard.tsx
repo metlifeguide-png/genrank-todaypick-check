@@ -5,7 +5,7 @@
 import { useId, useState } from 'react';
 import type { Card } from '@/lib/scoring';
 import { domainLabel } from '../_lib/source-name';
-import { VERDICT_LABEL, highlightSegments } from '@/lib/bubble-check';
+import { VERDICT_LABEL, CLINIC_NAME_CHIP, highlightSegments, keywordChip, toneLabels } from '@/lib/bubble-check';
 import type { CheckResult, Verdict, SourceSignal } from '@/lib/bubble-check';
 import { chipAiName } from '@/lib/insights';
 import { Chevron } from '../../_components/Icons';
@@ -59,8 +59,11 @@ function sourceText(r: CheckResult): string {
 }
 
 const MARK = { care: 'bg-[#D1FAE5] text-[#065F46]', event: 'bg-[#FEF3C7] text-[#92400E]' };
+const FACT_CHIP = { care: 'bg-[#ECFDF5] text-[#047857]', event: 'bg-[#FFFBEB] text-[#B45309]' };
 
-function XRay({ card, r }: { card: Card; r: CheckResult }) {
+function XRay({ card, r, category }: { card: Card; r: CheckResult; category: string }) {
+  const tone = r.keywords.tone === 'even' ? null : r.keywords.tone;
+  const toneText = keywordChip(r.keywords.tone, category);
   const yes = card.perModel.filter((p) => p.recommended).length;
   const no = card.perModel.length - yes;
   const aiNote = yes === 1 ? `1곳만 단독 언급 · 다른 AI ${no}곳 미추천`
@@ -86,6 +89,12 @@ function XRay({ card, r }: { card: Card; r: CheckResult }) {
         <span className={`inline-flex h-6 items-center rounded-md px-2 text-[12px] font-bold ${SRC_TONE[r.source.signal]}`}>{sourceText(r)}</span>
       </XLine>
       <XLine n="③" title="추천 문구">
+        {(tone || r.clinicName) && (
+          <div className="mb-1 flex flex-wrap gap-1">
+            {tone && <span className={`inline-flex h-6 items-center rounded-md px-2 text-[12px] font-bold ${FACT_CHIP[tone]}`}>{toneText}</span>}
+            {r.clinicName && <span className={`inline-flex h-6 items-center rounded-md px-2 text-[12px] font-bold ${FACT_CHIP.event}`}>{CLINIC_NAME_CHIP}</span>}
+          </div>
+        )}
         <p className="text-[13px] leading-relaxed text-[#4E5968]">
           {segs.map((s, i) => (s.tone
             ? <mark key={i} className={`rounded px-0.5 font-semibold ${MARK[s.tone]}`}>{s.text}</mark>
@@ -121,9 +130,10 @@ function sourceCounts(card: Pick<Card, 'domains'>): { name: string; n: number }[
   return Array.from(m.entries()).map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n);
 }
 
-function Detail({ card, r }: { card: Card; r: CheckResult }) {
+function Detail({ card, r, category }: { card: Card; r: CheckResult; category: string }) {
   const counts = sourceCounts(card);
-  const words = [...r.keywords.care.map((w) => ({ w, k: '진료·실질' })), ...r.keywords.event.map((w) => ({ w, k: '이벤트·트렌드' }))];
+  const lb = toneLabels(category);
+  const words = [...r.keywords.care.map((w) => ({ w, k: lb.care })), ...r.keywords.event.map((w) => ({ w, k: lb.event }))];
   return (
     <div className="mt-4 divide-y divide-[#ECEEF2] border-t border-[#ECEEF2] pt-4">
       <Row n="1" title="어디서 보고 추천했나요?">
@@ -163,7 +173,7 @@ function Detail({ card, r }: { card: Card; r: CheckResult }) {
               </li>
             ))}
           </ul>
-        ) : <p>눈에 띄는 진료·이벤트 낱말이 없어요.</p>}
+        ) : <p>눈에 띄는 {lb.care}·{lb.event} 낱말이 없어요.</p>}
       </Row>
     </div>
   );
@@ -200,11 +210,11 @@ export function CheckCard({ card, result, category, picked, canPick, onToggle }:
         </div>
       </div>
 
-      <XRay card={card} r={result} />
+      <XRay card={card} r={result} category={category} />
 
       <div id={panelId} className={`grid transition-[grid-template-rows] duration-300 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
         inert={!open} aria-hidden={!open}>
-        <div className="overflow-hidden"><Detail card={card} r={result} /></div>
+        <div className="overflow-hidden"><Detail card={card} r={result} category={category} /></div>
       </div>
     </article>
   );

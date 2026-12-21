@@ -6,6 +6,7 @@ import { domainLabel } from '../lib/insights.ts';
 import {
   sourceFact, aiFact, keywordFact, mentionTexts, verdictOf, checkCard, checkBoard, compareTwo, neutralReason,
   isBlogDomain, hasBannedWord, CHECK_CATEGORIES, CHECK_KEYS, VERDICT_LABEL, highlightSegments, splitByCross,
+  careOnly, keywordChip, toneLabels,
 } from '../lib/bubble-check.ts';
 
 const pm = (name, recommended) => ({ modelId: name, name, recommended, rank: recommended ? 1 : null, domains: [] });
@@ -152,4 +153,26 @@ test('전체 2구획: AI 2곳 이상=교차 일치, 1곳 이하=나머지 · 순
     '블로그 중심 쏠림', '한 곳 출처 중심 쏠림', '출처 정보 적음', '1곳만 단독 언급 · 다른 AI 5곳 미추천', 'AI 교차 일치', '출처 채널 분산', '추천 문구 키워드']) {
     assert.equal(hasBannedWord(t), false, t);
   }
+});
+
+test('피부과·치과: 미용·시술 vs 질환·진료 성향 칩 · 일반의원 명칭 칩(피부과 탭만) · 질환·진료 중심만 필터', () => {
+  const DERMA = 'services-health-dermatology', DENTAL = 'services-health-dental';
+  const card = (id, name) => ({ id, name, domains: [], perModel: models(['ChatGPT', 'Claude']), reason: '' });
+  const beauty = checkCard(card('a', '디에스타의원'), ['디에스타의원: 보톡스·필러·울쎄라 리프팅 패키지, 전문의 상주'], DERMA);
+  assert.equal(beauty.keywords.tone, 'event');
+  assert.ok(beauty.chips.includes('미용·시술 언급 많음') && beauty.chips.includes('일반의원 명칭(미용·시술 확인)'));
+  const care = checkCard(card('b', '수원 가나피부과'), ['수원 가나피부과: 아토피·건선 같은 피부질환을 전문의가 보험 진료'], DERMA);
+  assert.equal(care.keywords.tone, 'care');
+  assert.deepEqual([care.clinicName, care.chips.includes('질환·진료 언급 중심')], [false, true]);
+  // '○○클리닉' 이름 속 '클리닉'은 세지 않는다 · 일반의원 칩은 피부과 탭에서만
+  const named = checkCard(card('c', '닥터에버스클리닉'), ['닥터에버스클리닉 원장이 진료'], DENTAL);
+  assert.deepEqual([named.keywords.tone, named.keywords.event, named.clinicName], ['care', [], false]);
+  assert.equal(checkCard(card('d', '노블클래식의원'), [], DERMA).clinicName, true);
+  // 겹치는 낱말은 한 번만: '피부질환'은 '질환'으로 다시 세지 않는다
+  assert.deepEqual(keywordFact(['피부질환 신경치료']).care.sort(), ['신경치료', '피부질환']);
+  assert.deepEqual(careOnly([beauty, care, named]).map((r) => r.id), ['b', 'c']);
+  // 다른 탭은 기존 이름 그대로 · 새 문구에 금지 낱말 없음
+  assert.equal(keywordChip('event', 'places-dining'), '이벤트·트렌드 관련 말 많음');
+  for (const t of [...beauty.chips, ...care.chips, '질환·진료 중심만', '질환·진료 언급이 중심인 곳이 아직 없어요.', ...Object.values(toneLabels(DERMA))])
+    assert.equal(hasBannedWord(t), false, t);
 });

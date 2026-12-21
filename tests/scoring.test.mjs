@@ -5,7 +5,7 @@ import {
   wilson, overlaps, markTies, classifySource, extractSnippets, tagHits, trendOf,
   buildCards, addDays, excludeRecent, orderCategories,
   makeRoom, encodeRoom, decodeRoom, applyVote, winnerOf, nearest, cardScore,
-  AI_SURFACES, officialModelName, normDomain, weekDeltaOf, reasonOf,
+  AI_SURFACES, officialModelName, normDomain, weekDeltaOf, reasonOf, isPlatformName,
 } from '../lib/scoring.ts';
 import {
   sourceMix, isNaverBlog, pickDuel, rankSpread, duelRows, splitSummary, deltaLines, deltaHeadline, receiptText,
@@ -372,4 +372,18 @@ test('가장 가까운 상권', () => {
   assert.equal(hit.item.n, '성수');
   assert.ok(hit.km < 1);
   assert.equal(nearest(me, []), null);
+});
+
+test('플랫폼 이름(네이버 지도·캐시닥·강남언니 등)은 업체 카드에서 빠지고, 업체 이름이 붙으면 남는다', () => {
+  for (const n of ['네이버 지도', '네이버플레이스', '네이버 예약', '카카오맵', '캐시닥', '강남언니', '바비톡', '모두닥', '구글 지도', '식신', '다이닝코드', '캐치테이블 앱', '야놀자', '여기어때', 'Google Maps'])
+    assert.equal(isPlatformName(n), true, n);
+  for (const n of ['식신 고깃집', '디에스타의원', '수원 OO피부과', '여기어때 카페'])
+    assert.equal(isPlatformName(n), false, n);
+  const resp = (model_id, ents) => ({ model_id, status: 'ok', response_text: ents.map((e) => e.name).join('\n'), entities: ents, citations: [] });
+  const board = {
+    question: { slug: 'q', text: 'q' }, week_start: '2026-12-14', models: [{ model_id: 'openai/gpt', name: 'GPT' }],
+    responses: [resp('openai/gpt', [{ id: 'p1', name: '네이버 지도', rank: 1 }, { id: 'h1', name: '디에스타의원', rank: 2 }, { id: 'p2', name: '강남언니', rank: 3 }])],
+    cells: [], entities: [{ id: 'p3', name: '캐시닥' }], history: [],
+  };
+  assert.deepEqual(buildCards(board).map((c) => c.name), ['디에스타의원']);
 });

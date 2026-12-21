@@ -70,16 +70,38 @@ export function aiFact(perModel: Card['perModel']): AiFact {
 }
 
 // ---------- ③ 추천 문구 낱말 성향 ----------
-export const CARE_WORDS = ['전문의', '치료', '진료', '원장', '대학병원', '내돈내산', '과잉진료', '꼼꼼', '설명'];
-export const EVENT_WORDS = ['이벤트', '할인', '시술', '핫플', '감성', '인스타', '프랜차이즈', '프로모션'];
+export const CARE_WORDS = [
+  '전문의', '치료', '진료', '원장', '대학병원', '내돈내산', '과잉진료', '꼼꼼', '설명',
+  '아토피', '습진', '건선', '두드러기', '무좀', '대상포진', '피부질환', '질환', '보험', '스케일링', '신경치료', '발치',
+];
+export const EVENT_WORDS = [
+  '이벤트', '할인', '시술', '핫플', '감성', '인스타', '프랜차이즈', '프로모션',
+  '보톡스', '필러', '리프팅', '레이저', '슈링크', '울쎄라', '인모드', '써마지', '제모', '쁘띠', '스킨부스터',
+  '토닝', '색소', '미백', '탄력', '윤곽', '클리닉', '패키지',
+];
+
+/** 피부과·치과 탭: 낱말 성향을 '질환·진료 / 미용·시술'로 부른다. 다른 탭은 '진료·실질 / 이벤트·트렌드'. */
+export const MEDICAL_KEYS = ['services-health-dermatology', 'services-health-dental'];
+export const DERMA_KEY = 'services-health-dermatology';
+export function toneLabels(category?: string): { care: string; event: string } {
+  return MEDICAL_KEYS.includes(category || '') ? { care: '질환·진료', event: '미용·시술' } : { care: '진료·실질', event: '이벤트·트렌드' };
+}
+
+/** 의료법상 '피부과' 표방 없이 '○○의원'·'○○클리닉'으로 끝나는 이름(사실 확인용, 평가 아님). */
+export function isGeneralClinicName(name: string): boolean {
+  const n = (name || '').trim();
+  return !n.includes('피부과') && /(의원|클리닉)$/.test(n);
+}
+export const CLINIC_NAME_CHIP = '일반의원 명칭(미용·시술 확인)';
 
 export type KeywordTone = 'care' | 'event' | 'even';
 export type KeywordFact = { tone: KeywordTone; care: string[]; event: string[] };
 
 /** 낱말마다 나온 횟수를 세어 많은 쪽을 성향으로. 같거나 둘 다 0이면 'even'. care·event 는 나온 낱말(많은 순). */
 export function keywordFact(texts: string[]): KeywordFact {
-  const joined = texts.join(' ');
-  const count = (w: string) => joined.split(w).length - 1;
+  // 형광펜과 같은 규칙(긴 낱말 우선, 겹치지 않게): '피부질환'은 '질환'으로 한 번 더 세지 않는다.
+  const hits = texts.join(' ').match(WORD_RE) || [];
+  const count = (w: string) => hits.filter((h) => h === w).length;
   const found = (ws: string[]) => ws.map((w) => ({ w, n: count(w) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
   const care = found(CARE_WORDS), event = found(EVENT_WORDS);
   const c = care.reduce((s, x) => s + x.n, 0), e = event.reduce((s, x) => s + x.n, 0);
@@ -130,11 +152,19 @@ function aiChip(a: AiFact): string {
   return '이번 주 추천 AI 없음';
 }
 
-const KEYWORD_CHIP: Record<KeywordTone, string> = { care: '진료·실질 관련 말 많음', event: '이벤트·트렌드 관련 말 많음', even: '' };
+/** 낱말 성향 칩. 피부과·치과는 '질환·진료 언급 중심'(초록) / '미용·시술 언급 많음'(호박). */
+export function keywordChip(tone: KeywordTone, category?: string): string {
+  if (tone === 'even') return '';
+  const medical = MEDICAL_KEYS.includes(category || '');
+  if (tone === 'care') return medical ? '질환·진료 언급 중심' : '진료·실질 관련 말 많음';
+  return medical ? '미용·시술 언급 많음' : '이벤트·트렌드 관련 말 많음';
+}
 
 export type CheckResult = {
   id: string; name: string; verdict: Verdict;
   source: SourceFact; ai: AiFact; keywords: KeywordFact;
+  /** 피부과 탭에서 '피부과' 없이 '의원·클리닉'으로 끝나는 이름 */
+  clinicName: boolean;
   chips: string[]; reason: string;
 };
 
@@ -153,16 +183,25 @@ export function neutralReason(reason: string, ai: AiFact): string {
   return `${who}의 답변에 이름이 나왔어요.`;
 }
 
-export function checkCard(card: Pick<Card, 'id' | 'name' | 'domains' | 'perModel' | 'reason'>, texts: string[]): CheckResult {
+export function checkCard(card: Pick<Card, 'id' | 'name' | 'domains' | 'perModel' | 'reason'>, texts: string[], category?: string): CheckResult {
   const source = sourceFact(card.domains);
   const ai = aiFact(card.perModel);
-  const keywords = keywordFact([...texts, card.reason || '']);
-  const chips = [SRC_CHIP[source.signal](source), aiChip(ai), KEYWORD_CHIP[keywords.tone]].filter(Boolean);
-  return { id: card.id, name: card.name, verdict: verdictOf(source, ai), source, ai, keywords, chips, reason: neutralReason(card.reason, ai) };
+  // 이름 속 낱말('○○클리닉'의 '클리닉')은 추천 문구가 아니므로 세기 전에 뺀다.
+  const names = Array.from(new Set([card.name, card.name.replace(/\s+/g, '')])).filter((n) => n.length >= 2);
+  const strip = (t: string) => names.reduce((s, n) => s.split(n).join(' '), t);
+  const keywords = keywordFact([...texts, card.reason || ''].map(strip));
+  const clinicName = category === DERMA_KEY && isGeneralClinicName(card.name);
+  const chips = [SRC_CHIP[source.signal](source), aiChip(ai), keywordChip(keywords.tone, category), clinicName ? CLINIC_NAME_CHIP : ''].filter(Boolean);
+  return { id: card.id, name: card.name, verdict: verdictOf(source, ai), source, ai, keywords, clinicName, chips, reason: neutralReason(card.reason, ai) };
 }
 
-export function checkBoard(cards: Card[], responses: ModelResponse[]): CheckResult[] {
-  return cards.map((c) => checkCard(c, mentionTexts(responses, c.name)));
+export function checkBoard(cards: Card[], responses: ModelResponse[], category?: string): CheckResult[] {
+  return cards.map((c) => checkCard(c, mentionTexts(responses, c.name), category));
+}
+
+/** '질환·진료 중심만' 빠른 필터: 추천 문구 성향이 질환·진료 쪽인 곳만. */
+export function careOnly<T extends Pick<CheckResult, 'keywords'>>(results: T[]): T[] {
+  return results.filter((r) => r.keywords.tone === 'care');
 }
 
 /** '전체' 화면 2구획: AI 2곳 이상이 같이 말한 곳(교차 일치) / 나머지(단독 AI·한쪽 출처). 순서는 들어온 순서 유지. */

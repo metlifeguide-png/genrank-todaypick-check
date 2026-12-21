@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { buildCards } from '@/lib/scoring';
 import type { BoardInput, Card } from '@/lib/scoring';
-import { CHECK_CATEGORIES, DEFAULT_CHECK, VERDICT_LABEL, checkBoard, splitByCross } from '@/lib/bubble-check';
+import { CHECK_CATEGORIES, DEFAULT_CHECK, MEDICAL_KEYS, VERDICT_LABEL, careOnly, checkBoard, splitByCross, toneLabels } from '@/lib/bubble-check';
 import type { CheckResult, Verdict } from '@/lib/bubble-check';
 import type { Region, Meta } from '@/lib/types';
 import { Chevron } from '../_components/Icons';
@@ -40,14 +40,15 @@ const STEPS = [
   { n: '②', title: '출처 채널 분산', desc: '서로 다른 출처 3종 이상' },
   { n: '③', title: '추천 문구 키워드', desc: null },
 ];
-function Legend() {
+function Legend({ category }: { category: string }) {
+  const lb = toneLabels(category);
   return (
     <ol className="mt-4 grid grid-cols-3 gap-1.5" aria-label="3단계 검증 기준">
       {STEPS.map((s) => (
         <li key={s.n} className="min-w-0 rounded-xl bg-[#F4F5F7] px-2.5 py-2.5 sm:px-3">
           <p className="text-[12.5px] font-bold leading-snug text-[#191F28]"><span className="text-[#2563EB]">{s.n}</span> {s.title}</p>
           <p className="mt-1 text-[11.5px] leading-snug text-[#4E5968]">
-            {s.desc ?? (<><mark className="rounded bg-[#D1FAE5] px-0.5 text-[#065F46]">진료·실질</mark> vs <mark className="rounded bg-[#FEF3C7] px-0.5 text-[#92400E]">이벤트·시술</mark></>)}
+            {s.desc ?? (<><mark className="rounded bg-[#D1FAE5] px-0.5 text-[#065F46]">{lb.care}</mark> vs <mark className="rounded bg-[#FEF3C7] px-0.5 text-[#92400E]">{lb.event}</mark></>)}
           </p>
         </li>
       ))}
@@ -96,6 +97,7 @@ export default function CheckPage() {
   const [comparing, setComparing] = useState(false);
   const [gpsMsg, setGpsMsg] = useState('');
   const [showRest, setShowRest] = useState(false);
+  const [careOn, setCareOn] = useState(false);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -111,7 +113,9 @@ export default function CheckPage() {
   }, [query]);
 
   const cards = useMemo(() => (data ? buildCards(data.board) : []), [data]);
-  const results = useMemo(() => (data ? checkBoard(cards, data.board.responses) : []), [data, cards]);
+  const medical = MEDICAL_KEYS.includes(data?.category || query.category);
+  const all = useMemo(() => (data ? checkBoard(cards, data.board.responses, data.category) : []), [data, cards]);
+  const results = useMemo(() => (medical && careOn ? careOnly(all) : all), [all, medical, careOn]);
   const byId = useMemo(() => new Map(results.map((r) => [r.id, r])), [results]);
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const shown = useMemo(() => results.filter((r) => filter === 'all' || r.verdict === filter), [results, filter]);
@@ -130,6 +134,7 @@ export default function CheckPage() {
   function choose(slug: string, key = category) {
     setPicks([]);
     setFilter('all');
+    if (key !== category) setCareOn(false);
     setQuery({ region: slug, category: key });
   }
   function toggle(id: string) {
@@ -172,8 +177,15 @@ export default function CheckPage() {
           <h1 id="hero" className="mt-1 text-[21px] font-bold leading-snug tracking-[-0.02em] text-[#191F28] sm:text-[24px]">{cat.headline}</h1>
           <p className="mt-1.5 text-[14px] leading-relaxed text-[#4E5968]">6대 AI 답변을 아래 3단계 기준으로 나눠, 카드마다 바로 보이게 정리했어요.</p>
           {gpsMsg && <p className="mt-1 text-[13px] text-[#4E5968]" role="status">{gpsMsg}</p>}
-          <Legend />
+          <Legend category={category} />
           <div role="group" aria-label="판독 신호로 거르기" className="no-scrollbar -mx-5 mt-4 flex gap-1.5 overflow-x-auto px-5 sm:mx-0 sm:px-0">
+            {medical && (
+              <button type="button" aria-pressed={careOn} onClick={() => { setCareOn((v) => !v); setPicks([]); }}
+                className={`h-9 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${careOn ? 'bg-[#047857] text-white' : 'border border-[#059669]/40 bg-[#ECFDF5] text-[#047857] hover:border-[#059669]'}`}>
+                {careOn ? '✓ ' : ''}질환·진료 중심만
+                {data && <span className={`ml-1 tabular-nums ${careOn ? 'text-white/70' : 'text-[#059669]'}`}>{careOnly(all).length}</span>}
+              </button>
+            )}
             {FILTERS.map((f) => {
               const on = filter === f;
               return (
@@ -204,7 +216,7 @@ export default function CheckPage() {
           )}
 
           {data && !loading && results.length === 0 && (
-            <p className="rounded-2xl bg-white px-5 py-10 text-center text-[14px] text-[#4E5968] ring-1 ring-inset ring-[#ECEEF2]">{EMPTY.all}</p>
+            <p className="rounded-2xl bg-white px-5 py-10 text-center text-[14px] text-[#4E5968] ring-1 ring-inset ring-[#ECEEF2]">{medical && careOn && all.length ? '질환·진료 언급이 중심인 곳이 아직 없어요.' : EMPTY.all}</p>
           )}
 
           {data && !loading && results.length > 0 && filter === 'all' && (

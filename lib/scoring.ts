@@ -247,6 +247,21 @@ export function cardScore(aiCount: number, aiTotal: number, rate: number, hits: 
   return Math.round((consensus + rate * 30 + Math.min(hits, 5) * 4) * 10) / 10;
 }
 
+// ---------- 업체가 아닌 플랫폼 이름(지도·예약·리뷰 앱) ----------
+/** AI 답이 출처로 말한 플랫폼이 업체처럼 엔티티로 들어오는 경우. 띄어쓰기·대소문자 무시, 이름 전체가 같을 때만. */
+export const PLATFORM_NAMES = [
+  '네이버', '네이버 지도', '네이버 플레이스', '네이버 예약', '네이버 블로그', '카카오맵', '카카오 지도', '구글 지도', '구글 맵',
+  '캐시닥', '강남언니', '바비톡', '모두닥', '식신', '다이닝코드', '캐치테이블', '야놀자', '여기어때', '망고플레이트',
+  'naver map', 'naver place', 'kakaomap', 'kakao map', 'google maps', 'google map', 'catchtable', 'yanolja', 'babitalk', 'modoodoc', 'cashdoc', 'diningcode',
+];
+const normName = (s: string) => (s || '').toLowerCase().replace(/[\s·.\-_()]/g, '');
+const PLATFORM_SET = new Set(PLATFORM_NAMES.map(normName));
+/** '네이버 지도'·'캐치테이블 앱'·'강남언니 리뷰' → true. '식신 고깃집'처럼 업체 이름이 붙으면 false. */
+export function isPlatformName(name: string): boolean {
+  const n = normName(name).replace(/(앱|어플|리뷰|후기)$/, '');
+  return PLATFORM_SET.has(n);
+}
+
 export function buildCards(input: BoardInput, tag: TagId | null = null): Card[] {
   const okResponses = input.responses.filter((r) => r.status === 'ok');
   const nameOf = new Map(input.models.map((m) => [m.model_id, officialModelName(m.model_id, m.name)]));
@@ -256,6 +271,7 @@ export function buildCards(input: BoardInput, tag: TagId | null = null): Card[] 
   const ents = new Map<string, string>();
   for (const e of input.entities) ents.set(e.id, e.name);
   for (const r of okResponses) for (const e of r.entities) if (!ents.has(e.id)) ents.set(e.id, e.name);
+  for (const [id, name] of ents) if (isPlatformName(name)) ents.delete(id);
 
   const base = Array.from(ents.entries()).map(([id, name]) => {
     const mine = okResponses.filter((r) => r.entities.some((e) => e.id === id));
