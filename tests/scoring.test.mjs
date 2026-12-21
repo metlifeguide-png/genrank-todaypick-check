@@ -9,7 +9,7 @@ import {
 } from '../lib/scoring.ts';
 import {
   sourceMix, isNaverBlog, pickDuel, rankSpread, duelRows, splitSummary, deltaLines, deltaHeadline, receiptText,
-  domainLabel, domainDisplay, sourceSummary, aiPickLine, dissentLine, applyAiFilter,
+  domainLabel, domainDisplay, sourceSummary, aiPickLine, dissentLine, applyAiFilter, aiIndex, chipAiName,
 } from '../lib/insights.ts';
 
 test('윌슨 95% 구간: 50/100 은 약 0.40~0.60, 0건이면 [0,1]', () => {
@@ -345,6 +345,24 @@ test('AI 의사결정 필터·추천 AI 줄·이견 문장', () => {
   assert.equal(dissentLine(by('z')), 'Claude 1위 단독 추천');
   assert.equal(dissentLine(by('x')), 'ChatGPT 1위 · Claude 3위로 순위 갈림');
   assert.equal(dissentLine(two), 'Gemini 1위 · 구글 AI 2위 · 4곳은 추천 안 함');
+});
+
+test('AI 추천 지수(0~100): 합의 40 + 평균 순위 25 + 4주 언급률 20 + 출처 다양성 15, 정수', () => {
+  const cards = buildCards(duelInput());
+  const by = (id) => cards.find((k) => k.id === id);
+  // x: 6/6 합의 40 · 평균 1.67위 → 23.1 · 언급률 0 · 출처 5종 15 → 78
+  assert.equal(aiIndex(by('x')), 78);
+  // z: 1/6 합의 6.7 · 1위 25 · 출처 1종 3 → 35
+  assert.equal(aiIndex(by('z')), 35);
+  assert.ok(aiIndex(by('x')) > aiIndex(by('z')), '여러 AI가 고른 곳이 위');
+  const six = by('x').perModel.map((p) => ({ ...p, recommended: true, rank: 1 }));
+  const doms = ['a', 'b', 'c', 'd', 'e', 'f'].map((d) => ({ domain: `${d}.com`, count: 1 }));
+  assert.equal(aiIndex({ aiCount: 6, aiTotal: 6, perModel: six, rate: 1, domains: doms }), 100);
+  assert.equal(aiIndex({ aiCount: 0, aiTotal: 6, perModel: [], rate: 0, domains: [] }), 0);
+  const noRank = six.map((p, i) => ({ ...p, recommended: i < 3, rank: null }));
+  assert.equal(aiIndex({ aiCount: 3, aiTotal: 6, perModel: noRank, rate: 0.5, domains: [] }), 43, '순위 모름=중간 12.5 + 합의 20 + 언급 10');
+  assert.ok(Number.isInteger(aiIndex(by('y'))));
+  assert.deepEqual(by('x').perModel.map((p) => chipAiName(p.name)), ['ChatGPT', '네이버B', '네이버T', 'Claude', 'Gemini', '구글']);
 });
 
 test('가장 가까운 상권', () => {

@@ -5,7 +5,7 @@ import { buildCards } from '../lib/scoring.ts';
 import { domainLabel } from '../lib/insights.ts';
 import {
   sourceFact, aiFact, keywordFact, mentionTexts, verdictOf, checkCard, checkBoard, compareTwo, neutralReason,
-  isBlogDomain, hasBannedWord, CHECK_CATEGORIES, CHECK_KEYS, VERDICT_LABEL,
+  isBlogDomain, hasBannedWord, CHECK_CATEGORIES, CHECK_KEYS, VERDICT_LABEL, highlightSegments, splitByCross,
 } from '../lib/bubble-check.ts';
 
 const pm = (name, recommended) => ({ modelId: name, name, recommended, rank: recommended ? 1 : null, domains: [] });
@@ -126,4 +126,30 @@ test('실제 응답 모양으로 끝까지: buildCards → checkBoard', () => {
   assert.equal(b.keywords.tone, 'event');
   assert.equal(a.keywords.tone, 'care');
   assert.deepEqual(mentionTexts(board.responses, '다라 치과'), ['다라 치과: 스케일링 이벤트 할인']);
+});
+
+test('③ 형광펜 조각: 진료·실질=care, 이벤트·시술=event, 이어 붙이면 원문 그대로', () => {
+  const text = '전문의가 꼼꼼히 설명하고 이벤트 할인도 있는 시술 맛집';
+  const segs = highlightSegments(text);
+  assert.equal(segs.map((s) => s.text).join(''), text);
+  assert.deepEqual(segs.filter((s) => s.tone === 'care').map((s) => s.text), ['전문의', '꼼꼼', '설명']);
+  assert.deepEqual(segs.filter((s) => s.tone === 'event').map((s) => s.text), ['이벤트', '할인', '시술']);
+  assert.deepEqual(highlightSegments('그냥 문장'), [{ text: '그냥 문장', tone: null }]);
+  assert.deepEqual(highlightSegments(''), []);
+});
+
+test('전체 2구획: AI 2곳 이상=교차 일치, 1곳 이하=나머지 · 순서 유지 · 새 화면 문구에 금지 낱말 없음', () => {
+  const rs = [
+    { id: 'a', ai: aiFact(models(['Claude'])) },
+    { id: 'b', ai: aiFact(models(['ChatGPT', 'Gemini'])) },
+    { id: 'c', ai: aiFact(models([])) },
+    { id: 'd', ai: aiFact(models(['네이버 AI 브리핑', '네이버 AI탭'])) },
+  ];
+  const { cross, rest } = splitByCross(rs);
+  assert.deepEqual(cross.map((r) => r.id), ['b', 'd']);
+  assert.deepEqual(rest.map((r) => r.id), ['a', 'c']);
+  for (const t of ['6대 AI 교차 검증 통과', '단독 AI · 한쪽 출처 쏠림 — 방문 전 추가 확인', '이 지역은 아직 2곳 이상 겹친 곳이 없어요.',
+    '블로그 중심 쏠림', '한 곳 출처 중심 쏠림', '출처 정보 적음', '1곳만 단독 언급 · 다른 AI 5곳 미추천', 'AI 교차 일치', '출처 채널 분산', '추천 문구 키워드']) {
+    assert.equal(hasBannedWord(t), false, t);
+  }
 });

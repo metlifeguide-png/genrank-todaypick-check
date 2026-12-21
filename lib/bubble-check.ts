@@ -86,6 +86,17 @@ export function keywordFact(texts: string[]): KeywordFact {
   return { tone: c > e ? 'care' : e > c ? 'event' : 'even', care: care.map((x) => x.w), event: event.map((x) => x.w) };
 }
 
+export type Segment = { text: string; tone: 'care' | 'event' | null };
+const escapeRe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const WORD_RE = new RegExp(`(${[...CARE_WORDS, ...EVENT_WORDS].sort((a, b) => b.length - a.length).map(escapeRe).join('|')})`, 'g');
+
+/** 형광펜용 조각: '전문의가 꼼꼼히' → [전문의(care) · '가 ' · 꼼꼼(care) · '히']. 이어 붙이면 원문과 같다. */
+export function highlightSegments(text: string): Segment[] {
+  return (text || '').split(WORD_RE).filter(Boolean).map((t): Segment => ({
+    text: t, tone: CARE_WORDS.includes(t) ? 'care' : EVENT_WORDS.includes(t) ? 'event' : null,
+  }));
+}
+
 /** 이 곳 이름이 나온 AI 답변 줄(성향 낱말을 셀 글). 띄어쓰기 없는 이름도 찾는다. */
 export function mentionTexts(responses: ModelResponse[], name: string): string[] {
   const names = Array.from(new Set([name, name.replace(/\s+/g, '')])).filter((n) => n.length >= 2);
@@ -152,6 +163,12 @@ export function checkCard(card: Pick<Card, 'id' | 'name' | 'domains' | 'perModel
 
 export function checkBoard(cards: Card[], responses: ModelResponse[]): CheckResult[] {
   return cards.map((c) => checkCard(c, mentionTexts(responses, c.name)));
+}
+
+/** '전체' 화면 2구획: AI 2곳 이상이 같이 말한 곳(교차 일치) / 나머지(단독 AI·한쪽 출처). 순서는 들어온 순서 유지. */
+export function splitByCross<T extends Pick<CheckResult, 'ai'>>(results: T[]): { cross: T[]; rest: T[] } {
+  const cross = results.filter((r) => r.ai.recommenders.length >= 2);
+  return { cross, rest: results.filter((r) => r.ai.recommenders.length < 2) };
 }
 
 // ---------- A vs B 한 줄 비교 ----------

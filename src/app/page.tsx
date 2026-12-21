@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FOOD_CATEGORIES, buildCards, excludeRecent, orderCategories, makeRoom, encodeRoom, nearest } from '@/lib/scoring';
+import { FOOD_CATEGORIES, buildCards, excludeRecent, orderCategories, makeRoom, encodeRoom } from '@/lib/scoring';
 import type { BoardInput, MealRecord, VoteOption } from '@/lib/scoring';
-import { coordsFor } from '@/lib/region-coords';
+import { locateNearest } from './_lib/locate';
 import type { Region, Meta } from '@/lib/types';
 import { pickDuel, applyAiFilter } from '@/lib/insights';
 import type { AiFilter } from '@/lib/insights';
@@ -27,6 +27,8 @@ const EMPTY_TEXT: Record<AiFilter, string> = {
   rising: '이번 주 순위가 오른 곳이 없어요.',
   noBlog: '블로그 편중이 아닌 곳이 없어요.',
 };
+
+const FIRST_PAGE = 20; // 목록은 처음 20곳만, 나머지는 '더 보기'
 
 /** '2026-12-14' → '12.14 주' */
 function shortWeek(w: string): string {
@@ -54,6 +56,7 @@ export default function Home() {
   const [meals, setMeals] = useState<MealRecord[]>([]);
   const [picks, setPicks] = useState<VoteOption[]>([]);
   const [gpsMsg, setGpsMsg] = useState('');
+  const [showAll, setShowAll] = useState(false);
   const today = todayKst();
 
   useEffect(() => { setMeals(loadMeals()); }, []);
@@ -62,8 +65,9 @@ export default function Home() {
     const ctl = new AbortController();
     setLoading(true);
     setFailed(false);
+    setShowAll(false);
     const qs = new URLSearchParams({ category: query.category, ...(query.region ? { region: query.region } : {}) });
-    fetch(`/api/genrank?${qs}`, { signal: ctl.signal })
+    fetch(`/api/genrank?${qs}`, { cache: 'no-store', signal: ctl.signal })
       .then((r) => r.json())
       .then((p: Payload) => { setData(p); setLoading(false); })
       .catch(() => { if (!ctl.signal.aborted) { setLoading(false); setFailed(true); } });
@@ -90,22 +94,14 @@ export default function Home() {
   }
 
   function locate() {
-    if (!navigator.geolocation || !data) return setGpsMsg('이 브라우저는 위치를 쓸 수 없어요.');
+    setFilter('all');
     setGpsMsg('위치 찾는 중…');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const list = data.regions.flatMap((r) => {
-          const c = coordsFor([r.name, ...r.aliases]);
-          return c ? [{ ...c, r }] : [];
-        });
-        const best = nearest({ lat: pos.coords.latitude, lng: pos.coords.longitude }, list);
-        if (!best) return setGpsMsg('가까운 상권을 못 찾았어요. 위 지역 목록에서 골라 주세요.');
-        setGpsMsg(`내 위치에서 가까운 ${best.item.r.name}(약 ${best.km.toFixed(1)}km)로 바꿨어요.`);
-        choose(best.item.r.slug);
-      },
-      () => setGpsMsg('위치 권한이 없어요. 위 지역 목록에서 골라 주세요.'),
-      { timeout: 8000, maximumAge: 600000 },
-    );
+    setLoading(true); // 위치를 찾는 동안에도 목록 자리에 바로 Skeleton
+    locateNearest(data?.regions || [], (r) => {
+      setGpsMsg(r.message);
+      if (r.ok) choose(r.region.slug);
+      else setLoading(false);
+    });
   }
 
   function togglePick(id: string, name: string, a: number) {
@@ -126,13 +122,17 @@ export default function Home() {
   const kind = kindOf(category);
   const menu = kind === 'all' ? '식당' : TAB_LABEL[kind];
   const regionName = region?.name || '';
+  // 고른 지역(query)을 먼저 보여 준다 → '내 위치'·지역 선택 직후 알약이 응답을 기다리지 않고 바로 바뀐다.
+  const regionSlug = query.region || data?.region || '';
+  const visible = showAll ? shown : shown.slice(0, FIRST_PAGE);
+  const more = shown.length - visible.length;
 
   return (
     <>
       <TopBar
-        center={<RegionPill regions={data?.regions || []} region={data?.region || ''} onRegion={(s) => choose(s)} />}
+        center={<RegionPill regions={data?.regions || []} region={regionSlug} onRegion={(s) => choose(s)} />}
         right={<><LocateButton onLocate={locate} />{chip && <WeekBadge chip={chip} />}</>}
-        below={<CategoryTabs tabs={tabs} category={category} onCategory={(k) => choose(data?.region || '', k)} />}
+        below={<CategoryTabs tabs={tabs} category={category} onCategory={(k) => choose(regionSlug, k)} />}
       />
 
       <Container className={`pt-5 ${picks.length ? 'pb-28' : 'pb-10'}`}>
@@ -148,7 +148,7 @@ export default function Home() {
         )}
 
         <div aria-live="polite" aria-busy={loading} className="mt-4 space-y-4">
-          {loading && !data && <Skeleton />}
+          {loading && <Skeleton />}
           {failed && (
             <div className="rounded-2xl bg-white px-5 py-10 text-center ring-1 ring-inset ring-hairline">
               <p className="text-[15px] text-body">추천 자료를 불러오지 못했어요.</p>
@@ -159,29 +159,37 @@ export default function Home() {
             </div>
           )}
 
-          {data && duel && (
+          {data && !loading && duel && (
             <DuelCard safe={duel.safe} adventure={duel.adventure} region={regionName} menu={menu}
               onVote={() => makeVote([duel.safe, duel.adventure].map((c) => ({ i: c.id, n: c.name, a: c.aiCount })))} />
           )}
 
-          {data && (
-            <section aria-labelledby="list" className={`space-y-3 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+          {data && !loading && (
+            <section aria-labelledby="list" className="space-y-3">
               <div className="flex items-baseline justify-between gap-3 pt-2">
                 <h2 id="list" className="text-[17px] font-bold tracking-[-0.01em] text-ink">추천 목록</h2>
                 <p className="shrink-0 text-[13px] tabular-nums text-muted">{shown.length}곳</p>
               </div>
-              <QuickFilters filter={filter} onFilter={setFilter} skipYesterday={skipYesterday} onSkip={setSkipYesterday} hiddenCount={hidden.length} />
+              <QuickFilters filter={filter} onFilter={(f) => { setFilter(f); setShowAll(false); }} skipYesterday={skipYesterday} onSkip={setSkipYesterday} hiddenCount={hidden.length} />
               {shown.length === 0 ? (
                 <p className="rounded-2xl bg-white px-5 py-10 text-center text-[14px] text-body ring-1 ring-inset ring-hairline">{EMPTY_TEXT[filter]}</p>
               ) : (
-                <ul className="space-y-2.5">
-                  {shown.map((c) => (
-                    <li key={c.id}>
-                      <EvidenceCard card={c} picked={picks.some((p) => p.i === c.id)} canPick={picks.length < 5}
-                        onToggle={() => togglePick(c.id, c.name, c.aiCount)} week={data.week_start} region={regionName} menu={menu} kind={kind} />
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <ul className="space-y-2.5">
+                    {visible.map((c) => (
+                      <li key={c.id}>
+                        <EvidenceCard card={c} picked={picks.some((p) => p.i === c.id)} canPick={picks.length < 5}
+                          onToggle={() => togglePick(c.id, c.name, c.aiCount)} week={data.week_start} region={regionName} menu={menu} kind={kind} />
+                      </li>
+                    ))}
+                  </ul>
+                  {more > 0 && (
+                    <button type="button" onClick={() => setShowAll(true)}
+                      className="h-12 w-full rounded-2xl border border-line bg-white text-[14px] font-semibold text-body transition-colors hover:border-[#C9CED4] hover:text-ink">
+                      나머지 <span className="tabular-nums">{more}</span>곳 더 보기
+                    </button>
+                  )}
+                </>
               )}
             </section>
           )}

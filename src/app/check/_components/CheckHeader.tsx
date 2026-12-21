@@ -1,13 +1,13 @@
 'use client';
-// 거품체크 Sticky 헤더: 1줄 = 방패 로고 · 지역 알약 · '오늘픽' 링크, 2줄 = 6개 카테고리 탭(라인 아이콘).
+// 거품체크 Sticky 헤더: 1줄 = 방패 로고 · 지역 알약 + 내 위치 · '오늘픽' 링크, 2줄 = 6개 카테고리 탭(라인 아이콘).
 import Link from 'next/link';
 import { CHECK_CATEGORIES } from '@/lib/bubble-check';
 import type { Region } from '@/lib/types';
-import { RegionPill } from '../../_components/ControlBar';
+import { RegionPill, LocateButton } from '../../_components/ControlBar';
 import { ShieldLens, CategoryLine } from './CheckIcons';
 
-export function CheckHeader({ regions, region, onRegion, category, available, onCategory }: {
-  regions: Region[]; region: string; onRegion: (slug: string) => void;
+export function CheckHeader({ regions, region, onRegion, onLocate, category, available, onCategory }: {
+  regions: Region[]; region: string; onRegion: (slug: string) => void; onLocate: () => void;
   category: string; available: string[] | null; onCategory: (key: string) => void;
 }) {
   return (
@@ -17,8 +17,9 @@ export function CheckHeader({ regions, region, onRegion, category, available, on
           <ShieldLens className="h-7 w-7" />
           <span className="text-[18px] font-extrabold tracking-[-0.02em] text-[#191F28]">거품체크</span>
         </Link>
-        <div className="flex min-w-0 flex-1 justify-center">
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-1">
           <RegionPill regions={regions} region={region} onRegion={onRegion} />
+          <LocateButton onLocate={onLocate} />
         </div>
         <Link href="/" className="flex h-8 shrink-0 items-center rounded-full border border-[#E5E8EB] px-2.5 text-[12px] font-semibold text-[#4E5968] transition-colors hover:border-[#C9CED4] hover:text-[#191F28]">
           오늘픽

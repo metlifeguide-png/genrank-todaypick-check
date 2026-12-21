@@ -153,6 +153,29 @@ export function shortAiName(name: string): string {
   return AI_SHORT[name] || name;
 }
 
+/** 카드 칩용 아주 짧은 이름: ChatGPT · Claude · Gemini · 네이버B · 네이버T · 구글 */
+const AI_CHIP: Record<string, string> = { '네이버 AI 브리핑': '네이버B', '네이버 AI탭': '네이버T', '구글 AI 개요': '구글' };
+export function chipAiName(name: string): string {
+  return AI_CHIP[name] || name;
+}
+
+// ---------- AI 추천 지수(0~100) ----------
+// 합의 40 + 평균 순위 25 + 4주 언급률 20 + 출처 다양성 15. 숫자 하나로 카드끼리 1초 비교용.
+export const INDEX_RANK_FLOOR = 10; // 평균 10위 이하면 순위 점수 0
+export const INDEX_DIVERSE_MAX = 5; // 서로 다른 출처 5종 이상이면 다양성 만점
+
+export function aiIndex(card: Pick<Card, 'aiCount' | 'aiTotal' | 'perModel' | 'rate' | 'domains'>): number {
+  if (card.aiCount <= 0 && card.rate <= 0) return 0;
+  const consensus = card.aiTotal > 0 ? Math.min(1, card.aiCount / card.aiTotal) : 0;
+  const ranks = card.perModel.filter((p) => p.recommended && p.rank !== null).map((p) => p.rank as number);
+  const avg = ranks.length ? ranks.reduce((s, r) => s + r, 0) / ranks.length : null;
+  // 추천은 했지만 순위를 모르면 중간(0.5)으로 본다. 추천한 AI가 없으면 0.
+  const rankPart = avg === null ? (card.aiCount > 0 ? 0.5 : 0) : Math.max(0, 1 - (avg - 1) / (INDEX_RANK_FLOOR - 1));
+  const ratePart = Math.max(0, Math.min(1, card.rate));
+  const diversity = Math.min(card.domains.length, INDEX_DIVERSE_MAX) / INDEX_DIVERSE_MAX;
+  return Math.round(consensus * 40 + rankPart * 25 + ratePart * 20 + diversity * 15);
+}
+
 function recommendedByRank(card: Pick<Card, 'perModel'>) {
   return card.perModel.filter((p) => p.recommended).slice().sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
 }

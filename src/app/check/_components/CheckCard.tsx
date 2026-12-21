@@ -1,11 +1,13 @@
 'use client';
-// 가로형 판독 카드: 왼쪽 52px 카테고리 타일 · 가운데 이름+신호 칩+한 줄 이유 · 오른쪽 판독 배지+'비교 담기'+'상세 신호 보기'.
+// 가로형 판독 카드: 왼쪽 52px 카테고리 타일 · 가운데 이름 · 오른쪽 판독 배지+'비교 담기'+'상세 신호 보기'.
+// 그 아래 3단계 검증 X-ray 바(① AI 교차 칩 ② 출처 분산 ③ 추천 문구 형광펜)가 늘 보인다.
 // 펼치면 화해식 3줄 성분표(① 출처 ② AI ③ 자주 나오는 말). 화면에 영어 도메인·% 숫자를 쓰지 않는다.
 import { useId, useState } from 'react';
 import type { Card } from '@/lib/scoring';
 import { domainLabel } from '../_lib/source-name';
-import { VERDICT_LABEL } from '@/lib/bubble-check';
-import type { CheckResult, Verdict } from '@/lib/bubble-check';
+import { VERDICT_LABEL, highlightSegments } from '@/lib/bubble-check';
+import type { CheckResult, Verdict, SourceSignal } from '@/lib/bubble-check';
+import { chipAiName } from '@/lib/insights';
 import { Chevron } from '../../_components/Icons';
 import { CategoryTile } from './CheckIcons';
 
@@ -28,6 +30,76 @@ export function VerdictBadge({ verdict }: { verdict: Verdict }) {
 
 export function SignalChip({ children }: { children: React.ReactNode }) {
   return <span className="inline-flex h-6 items-center rounded-md bg-[#F2F4F6] px-2 text-[12px] font-medium text-[#4E5968]">{children}</span>;
+}
+
+// ---------- 3단계 검증 X-ray 바(펼치지 않아도 보임) ----------
+function XLine({ n, title, children }: { n: string; title: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[76px_1fr] items-start gap-2 sm:grid-cols-[92px_1fr]">
+      <p className="pt-[3px] text-[12px] font-bold text-[#191F28]"><span className="text-[#2563EB]">{n}</span> {title}</p>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+const SRC_TONE: Record<SourceSignal, string> = {
+  diverse: 'bg-[#ECFDF5] text-[#047857]',
+  mixed: 'bg-[#F1F5F9] text-[#475569]',
+  'blog-heavy': 'bg-[#FFFBEB] text-[#B45309]',
+  'one-sided': 'bg-[#FFFBEB] text-[#B45309]',
+  few: 'bg-[#F2F4F6] text-[#8B95A1]',
+};
+function sourceText(r: CheckResult): string {
+  const s = r.source;
+  if (s.signal === 'diverse') return `출처 ${s.kinds}종 분산`;
+  if (s.signal === 'mixed') return `출처 ${s.kinds}종`;
+  if (s.signal === 'blog-heavy') return '블로그 중심 쏠림';
+  if (s.signal === 'one-sided') return '한 곳 출처 중심 쏠림';
+  return '출처 정보 적음';
+}
+
+const MARK = { care: 'bg-[#D1FAE5] text-[#065F46]', event: 'bg-[#FEF3C7] text-[#92400E]' };
+
+function XRay({ card, r }: { card: Card; r: CheckResult }) {
+  const yes = card.perModel.filter((p) => p.recommended).length;
+  const no = card.perModel.length - yes;
+  const aiNote = yes === 1 ? `1곳만 단독 언급 · 다른 AI ${no}곳 미추천`
+    : yes >= 2 ? `${yes}곳 교차 일치${no ? ` · ${no}곳 미추천` : ''}` : '이번 주 추천 AI 없음';
+  const segs = highlightSegments(r.reason);
+  const inReason = new Set(segs.filter((s) => s.tone).map((s) => s.text));
+  const extra = [...r.keywords.care.map((w) => ({ w, t: 'care' as const })), ...r.keywords.event.map((w) => ({ w, t: 'event' as const }))]
+    .filter((x) => !inReason.has(x.w));
+  return (
+    <div className="mt-3 space-y-2 rounded-xl bg-[#F9FAFB] px-3 py-2.5" aria-label="3단계 검증">
+      <XLine n="①" title="AI 교차">
+        <ul className="flex flex-wrap gap-1">
+          {card.perModel.map((p) => (
+            <li key={p.modelId} className={`inline-flex h-6 items-center rounded-md px-1.5 text-[11.5px] ${p.recommended ? 'bg-[#DBEAFE] font-bold text-[#1D4ED8]' : 'bg-[#F2F4F6] font-medium text-[#B0B8C1]'}`}>
+              {p.recommended ? '✓ ' : ''}{chipAiName(p.name)}{p.recommended && p.rank ? ` ${p.rank}위` : ''}
+              <span className="sr-only">{p.recommended ? ' 추천' : ' 추천 안 함'}</span>
+            </li>
+          ))}
+        </ul>
+        <p className={`mt-1 text-[12px] font-semibold ${yes >= 2 ? 'text-[#1D4ED8]' : 'text-[#B45309]'}`}>{aiNote}</p>
+      </XLine>
+      <XLine n="②" title="출처 분산">
+        <span className={`inline-flex h-6 items-center rounded-md px-2 text-[12px] font-bold ${SRC_TONE[r.source.signal]}`}>{sourceText(r)}</span>
+      </XLine>
+      <XLine n="③" title="추천 문구">
+        <p className="text-[13px] leading-relaxed text-[#4E5968]">
+          {segs.map((s, i) => (s.tone
+            ? <mark key={i} className={`rounded px-0.5 font-semibold ${MARK[s.tone]}`}>{s.text}</mark>
+            : <span key={i}>{s.text}</span>))}
+        </p>
+        {extra.length > 0 && (
+          <p className="mt-1 flex flex-wrap items-center gap-1 text-[11.5px] text-[#8B95A1]">
+            다른 답변에서:
+            {extra.map((x) => <mark key={x.w} className={`rounded px-1 font-semibold ${MARK[x.t]}`}>{x.w}</mark>)}
+          </p>
+        )}
+      </XLine>
+    </div>
+  );
 }
 
 function Row({ n, title, children }: { n: string; title: string; children: React.ReactNode }) {
@@ -109,10 +181,7 @@ export function CheckCard({ card, result, category, picked, canPick, onToggle }:
         <div className="flex min-w-0 flex-1 gap-3">
           <CategoryTile category={category} />
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-[16px] font-bold leading-snug tracking-[-0.01em] text-[#191F28]">{result.name}</h3>
-            <div className="mt-1.5 flex flex-wrap gap-1">{result.chips.map((c) => <SignalChip key={c}>{c}</SignalChip>)}</div>
-            <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-snug text-[#4E5968]">{result.reason}</p>
-          </div>
+            <h3 className="truncate text-[16px] font-bold leading-snug tracking-[-0.01em] text-[#191F28]">{result.name}</h3>          </div>
         </div>
         <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-end">
           <VerdictBadge verdict={result.verdict} />
@@ -130,6 +199,8 @@ export function CheckCard({ card, result, category, picked, canPick, onToggle }:
           </div>
         </div>
       </div>
+
+      <XRay card={card} r={result} />
 
       <div id={panelId} className={`grid transition-[grid-template-rows] duration-300 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
         inert={!open} aria-hidden={!open}>
