@@ -5,7 +5,7 @@
 import { useId, useState } from 'react';
 import type { Card } from '@/lib/scoring';
 import { domainLabel } from '../_lib/source-name';
-import { VERDICT_LABEL, CLINIC_NAME_CHIP, highlightSegments, keywordChip, toneLabels } from '@/lib/bubble-check';
+import { VERDICT_LABEL, CLINIC_NAME_CHIP, FRANCHISE_CHIP, highlightSegments, keywordChip, toneLabels } from '@/lib/bubble-check';
 import type { CheckResult, Verdict, SourceSignal } from '@/lib/bubble-check';
 import { chipAiName } from '@/lib/insights';
 import { Chevron } from '../../_components/Icons';
@@ -68,7 +68,7 @@ function XRay({ card, r, category }: { card: Card; r: CheckResult; category: str
   const no = card.perModel.length - yes;
   const aiNote = yes === 1 ? `1곳만 단독 언급 · 다른 AI ${no}곳 미추천`
     : yes >= 2 ? `${yes}곳 교차 일치${no ? ` · ${no}곳 미추천` : ''}` : '이번 주 추천 AI 없음';
-  const segs = highlightSegments(r.reason);
+  const segs = highlightSegments(r.reason, category);
   const inReason = new Set(segs.filter((s) => s.tone).map((s) => s.text));
   const extra = [...r.keywords.care.map((w) => ({ w, t: 'care' as const })), ...r.keywords.event.map((w) => ({ w, t: 'event' as const }))]
     .filter((x) => !inReason.has(x.w));
@@ -89,9 +89,10 @@ function XRay({ card, r, category }: { card: Card; r: CheckResult; category: str
         <span className={`inline-flex h-6 items-center rounded-md px-2 text-[12px] font-bold ${SRC_TONE[r.source.signal]}`}>{sourceText(r)}</span>
       </XLine>
       <XLine n="③" title="추천 문구">
-        {(tone || r.clinicName) && (
+        {(tone || r.clinicName || r.franchise) && (
           <div className="mb-1 flex flex-wrap gap-1">
             {tone && <span className={`inline-flex h-6 items-center rounded-md px-2 text-[12px] font-bold ${FACT_CHIP[tone]}`}>{toneText}</span>}
+            {r.franchise && <span className={`inline-flex h-6 items-center rounded-md px-2 text-[12px] font-bold ${FACT_CHIP.event}`}>{FRANCHISE_CHIP}</span>}
             {r.clinicName && <span className={`inline-flex h-6 items-center rounded-md px-2 text-[12px] font-bold ${FACT_CHIP.event}`}>{CLINIC_NAME_CHIP}</span>}
           </div>
         )}

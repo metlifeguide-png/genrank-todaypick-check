@@ -251,7 +251,8 @@ export function cardScore(aiCount: number, aiTotal: number, rate: number, hits: 
 /** AI 답이 출처로 말한 플랫폼이 업체처럼 엔티티로 들어오는 경우. 띄어쓰기·대소문자 무시, 이름 전체가 같을 때만. */
 export const PLATFORM_NAMES = [
   '네이버', '네이버 지도', '네이버 플레이스', '네이버 예약', '네이버 블로그', '카카오맵', '카카오 지도', '구글 지도', '구글 맵',
-  '캐시닥', '강남언니', '바비톡', '모두닥', '식신', '다이닝코드', '캐치테이블', '야놀자', '여기어때', '망고플레이트',
+  '캐시닥', '강남언니', '바비톡', '모두닥', '식신',
+  '건강보험심사평가원 병원 정보 서비스', '건강보험심사평가원', '심평원', '하이닥', '굿닥', '똑닥', '다이닝코드', '캐치테이블', '야놀자', '여기어때', '망고플레이트',
   'naver map', 'naver place', 'kakaomap', 'kakao map', 'google maps', 'google map', 'catchtable', 'yanolja', 'babitalk', 'modoodoc', 'cashdoc', 'diningcode',
 ];
 const normName = (s: string) => (s || '').toLowerCase().replace(/[\s·.\-_()]/g, '');

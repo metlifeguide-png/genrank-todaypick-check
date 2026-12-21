@@ -31,38 +31,37 @@ function Tooth({ className }: P) {
   );
 }
 
-function Baby({ className }: P) {
+function Bone({ className }: P) {
   return (
     <svg viewBox="0 0 24 24" className={className} {...line} aria-hidden="true">
-      <circle cx="12" cy="12" r="8" />
-      <path d="M9.4 11h.01M14.6 11h.01M9.8 14.6c1.3 1 3.1 1 4.4 0M12 4c-1 1.2-1 2.6 0 3.4" />
+      <path d="M8.5 15.5 15.5 8.5M7 13a2.5 2.5 0 1 0-2 4 2.5 2.5 0 1 0 4-2M17 11a2.5 2.5 0 1 0 2-4 2.5 2.5 0 1 0-4 2" />
     </svg>
   );
 }
 
-function Senior({ className }: P) {
+function Eye({ className }: P) {
   return (
     <svg viewBox="0 0 24 24" className={className} {...line} aria-hidden="true">
-      <path d="M12 20s-7-4.3-7-9.6A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.4C19 15.7 12 20 12 20Z" />
-      <path d="M9 12.5h2l1-2 1.5 4 1-2H16" />
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
     </svg>
   );
 }
 
-function Paw({ className }: P) {
+function Leaf({ className }: P) {
   return (
     <svg viewBox="0 0 24 24" className={className} {...line} aria-hidden="true">
-      <path d="M12 12.5c-2.6 0-5 2.6-5 4.8 0 1.6 1.2 2.4 2.6 2.4 1 0 1.6-.5 2.4-.5s1.4.5 2.4.5c1.4 0 2.6-.8 2.6-2.4 0-2.2-2.4-4.8-5-4.8Z" />
-      <circle cx="8.6" cy="7.6" r="1.6" /><circle cx="15.4" cy="7.6" r="1.6" />
-      <circle cx="5" cy="11.4" r="1.4" /><circle cx="19" cy="11.4" r="1.4" />
+      <path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14ZM5 19l7-7" />
     </svg>
   );
 }
 
-function Dining({ className }: P) {
+/** 그 밖의 진료과: 둥근 사각 안 십자 */
+function Cross({ className }: P) {
   return (
     <svg viewBox="0 0 24 24" className={className} {...line} aria-hidden="true">
-      <path d="M6 3v7a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V3M8 12v9M17 21V3c-2 1.2-3 3.6-3 6.5V13h3" />
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+      <path d="M12 8v8M8 12h8" />
     </svg>
   );
 }
@@ -70,31 +69,30 @@ function Dining({ className }: P) {
 export const CATEGORY_ICON: Record<string, (p: P) => React.ReactElement> = {
   'services-health-dermatology': Derm,
   'services-health-dental': Tooth,
-  'services-care-postpartum': Baby,
-  'services-care-senior': Senior,
-  'services-pets-vets': Paw,
-  'places-dining': Dining,
+  'services-health-orthopedics': Bone,
+  'services-health-ophthalmology': Eye,
+  'services-health-oriental': Leaf,
 };
 
 /** 파스텔 타일 색(배경·선). 판독 신호등 색(초록·호박·회색)과 겹치지 않게 고른다. */
 const TILE: Record<string, string> = {
   'services-health-dermatology': 'bg-[#FDF2F8] text-[#DB2777]',
   'services-health-dental': 'bg-[#EFF6FF] text-[#2563EB]',
-  'services-care-postpartum': 'bg-[#FFF1F2] text-[#E11D48]',
-  'services-care-senior': 'bg-[#ECFEFF] text-[#0E7490]',
-  'services-pets-vets': 'bg-[#F5F3FF] text-[#7C3AED]',
-  'places-dining': 'bg-[#FFF7ED] text-[#C2410C]',
+  'services-health-orthopedics': 'bg-[#ECFEFF] text-[#0E7490]',
+  'services-health-ophthalmology': 'bg-[#F5F3FF] text-[#7C3AED]',
+  'services-health-oriental': 'bg-[#FFF7ED] text-[#C2410C]',
 };
+const TILE_OTHER = 'bg-[#EEF2FF] text-[#4F46E5]';
 
 export function CategoryLine({ category, className = 'h-[18px] w-[18px]' }: { category: string; className?: string }) {
-  const Icon = CATEGORY_ICON[category] || Dining;
+  const Icon = CATEGORY_ICON[category] || Cross;
   return <Icon className={className} />;
 }
 
 /** 카드 왼쪽 52×52 파스텔 타일 */
 export function CategoryTile({ category }: { category: string }) {
   return (
-    <span className={`grid h-[52px] w-[52px] shrink-0 place-items-center rounded-2xl ${TILE[category] || TILE['places-dining']}`} aria-hidden="true">
+    <span className={`grid h-[52px] w-[52px] shrink-0 place-items-center rounded-2xl ${TILE[category] || TILE_OTHER}`} aria-hidden="true">
       <CategoryLine category={category} className="h-6 w-6" />
     </span>
   );

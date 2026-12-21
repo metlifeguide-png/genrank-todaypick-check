@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: '오늘픽 · 오늘 점심, AI 6곳에 물어봤어요',
-  description: '6대 AI가 함께 추천한 동네 식당을 근거와 함께 보고, 팀원 투표로 바로 정해요. 출처: GenRank.com',
+  title: '거품체크 · 전국 10개 진료과 AI 병원 추천 X-ray',
+  description: '피부과·치과·정형외과 등 전국 10개 진료과에서 6대 AI가 추천한 병원을 출처 분포와 교차 질문으로 객관적으로 정리해요. 출처: GenRank.com',
 };
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#FFFFFF' };

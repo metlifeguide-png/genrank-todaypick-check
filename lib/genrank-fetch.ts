@@ -69,8 +69,11 @@ export async function loadBoard(region: Region, leaf: string) {
     const h = await getJson<{ points: HistoryPoint[] }>(`/questions/${slug}/history?${q}&weeks=4`);
     history = h.data.points || [];
   } catch { /* 추세만 비움 */ }
-  const r = results.data;
-  const board: BoardInput = {
+  return { board: toBoard(results.data, history), from: results.from };
+}
+
+function toBoard(r: RawResults, history: HistoryPoint[]): BoardInput {
+  return {
     question: { slug: r.question.slug, text: r.question.text },
     week_start: r.week_start,
     models: r.models || [],
@@ -79,7 +82,13 @@ export async function loadBoard(region: Region, leaf: string) {
     entities: r.entities || [],
     history,
   };
-  return { board, from: results.from };
+}
+
+/** 지역 없는 전국 질문(예: 'health-dermatology-best-general'). 10분 캐시는 getJson 이 같이 맡는다. */
+export async function loadNationalBoard(slug: string): Promise<BoardInput> {
+  if (!SLUG_RE.test(slug)) throw new ApiError(400);
+  const results = await getJson<RawResults>(`/questions/${slug}/results?language=ko`);
+  return toBoard(results.data, []);
 }
 
 /** 429·401·그 밖의 장애를 사람 말로. */

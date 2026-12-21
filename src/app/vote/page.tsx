@@ -30,7 +30,7 @@ function VoteBoard() {
     return (
       <Container className="py-24 text-center">
         <p className="text-[16px] text-body">투표 링크가 깨졌거나 비어 있어요.</p>
-        <Link href="/" className="mt-5 inline-flex h-12 items-center rounded-xl bg-rausch-dark px-6 text-[15px] font-bold text-white hover:bg-rausch-deep">처음으로</Link>
+        <Link href="/lunch" className="mt-5 inline-flex h-12 items-center rounded-xl bg-rausch-dark px-6 text-[15px] font-bold text-white hover:bg-rausch-deep">처음으로</Link>
       </Container>
     );
   }
@@ -69,7 +69,7 @@ function VoteBoard() {
   return (
     <Container className="pb-20 pt-6 sm:pt-10">
       <div className="mx-auto max-w-[640px]">
-        <Link href="/" className="-ml-2 inline-flex h-10 items-center gap-1 rounded-full px-2 text-[14px] font-semibold text-body hover:bg-white">
+        <Link href="/lunch" className="-ml-2 inline-flex h-10 items-center gap-1 rounded-full px-2 text-[14px] font-semibold text-body hover:bg-white">
           <ChevronLeft />다시 고르기
         </Link>
         <h1 className="mt-3 text-[24px] font-bold leading-tight tracking-[-0.02em] text-ink">오늘 {menu}, 어디로 갈까요?</h1>
