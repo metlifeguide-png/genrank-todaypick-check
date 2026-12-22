@@ -59,13 +59,14 @@ type RawResults = {
   entities: BoardInput['entities'];
 };
 
-export async function loadBoard(region: Region, leaf: string) {
+/** history:false 면 4주 추세(/history)를 부르지 않는다 — 여행 동선(/api/trip)처럼 질문 3개를 한꺼번에 부를 때 호출 수를 아낀다. */
+export async function loadBoard(region: Region, leaf: string, opts: { history?: boolean } = {}) {
   const slug = `${leaf}--${region.slug}`;
   const q = `language=ko&region_id=${encodeURIComponent(region.id)}`;
   const results = await getJson<RawResults>(`/questions/${slug}/results?${q}`);
   // 4주 추세용. 실패해도 카드는 보여 준다.
   let history: HistoryPoint[] = [];
-  try {
+  if (opts.history !== false) try {
     const h = await getJson<{ points: HistoryPoint[] }>(`/questions/${slug}/history?${q}&weeks=4`);
     history = h.data.points || [];
   } catch { /* 추세만 비움 */ }

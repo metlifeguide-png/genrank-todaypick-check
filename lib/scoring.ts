@@ -159,6 +159,126 @@ export function reasonOf(text: string, name: string, max = 50): string {
   return sentence.length > max ? `${sentence.slice(0, max - 1)}…` : sentence;
 }
 
+// ---------- 정보가 풍부한 추천 이유(여행 동선용) ----------
+const RICH_WORDS = [
+  '메뉴', '대표', '시그니처', '유명', '인기', '맛', '분위기', '뷰', '바다', '오션', '전망', '풍경', '라떼', '커피', '디저트', '빵', '케이크',
+  '순두부', '짬뽕', '국수', '막국수', '비빔밥', '물회', '해산물', '고기', '한옥', '감성', '웨이팅', '현지인', '신선', '수제', '직접', '정갈',
+  '푸짐', '가성비', '노포', '전통', '고소', '담백', '진한', '쫄깃', '바삭', '산책', '해변', '야경', '테라스', '로스팅', '꼭', '추천',
+];
+const NOISE_LINE = /^(주소|위치|전화|연락처|영업\s*시간|운영\s*시간|휴무|가격대?|주차|예약)\s*[:：]/;
+/**
+ * 괄호 동네명·주소·전화·주소창·목록 머리표를 걷어낸 글.
+ * 붙은 괄호는 빈칸 없이 뗀다(짬뽕순두부(…)와 → 짬뽕순두부와). 전화·주소를 뺀 괄호는 남은 구분자를 정리한다('( / 브레이크…)' → '(브레이크…)').
+ */
+function stripNoise(s: string): string {
+  return s
+    .replace(/https?:\/\/\S+|www\.\S+/g, ' ')
+    .replace(/\s?(\([^()]{0,40}\)|（[^（）]{0,40}）|\[[^\]]{0,40}\])/g, '')
+    .replace(/0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}/g, ' ')
+    .replace(/([가-힣]+도\s+)?[가-힣]+(시|군|구)\s+[가-힣0-9]+(로|길)\s*\d+[0-9-]*(번길\s*[0-9-]+)?/g, ' ')
+    .replace(/\(\s*[/·,|]\s*/g, '(').replace(/\s*[/·,|]\s*\)/g, ')').replace(/\(\s*\)/g, '')
+    .replace(/^\s*\d+[.)]\s+/, '')
+    .replace(/^[\s:：\-–—)\]】>|•·*,.]+/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+/** 조사로 시작하는 문장(앞의 장소명·주소가 잘려 나간 조각). */
+const DANGLING = /^(에서|에게|으로|[에은는이가을를와과도의로])(?=[\s,.]|$)/;
+/**
+ * stripNoise 로 앞 주소·괄호가 빠져 조사로 시작하게 된 문장('… 77에 있으며, 대기가 잦아요' → '에 있으며, …')은
+ * 첫 쉼표 뒤만 남기고(그것도 조사로 시작하면 버림), 원문부터 조사로 시작한 문장('이 집은 …')은 그대로 둔다.
+ */
+function cleanPart(raw: string): string {
+  const c = stripNoise(raw);
+  if (!DANGLING.test(c) || DANGLING.test(raw.replace(/^[\s\-*•·]+/, ''))) return c;
+  const rest = c.includes(',') ? c.slice(c.indexOf(',') + 1).trim() : '';
+  return DANGLING.test(rest) ? '' : rest;
+}
+/** 문장 하나의 정보량: 서로 다른 특징 낱말 수 × 10 + 길이(최대 8). */
+export function richness(s: string): number {
+  return RICH_WORDS.filter((w) => s.includes(w)).length * 10 + Math.min(s.length, 80) / 10;
+}
+
+// ---------- 가게 한 항목의 범위(다른 가게 설명이 섞이지 않게) ----------
+const NUM_ITEM = /^\s*\d+[.)]\s/; // 2. 3) …
+const BULLET_ITEM = /^\s*[-•·*+]\s/; // - • · * +
+const HEAD_ITEM = /^\s*(\*\*|__|#{1,6}\s)/; // **다른 가게** · ## 제목
+const indentOf = (raw: string) => (raw.match(/^[ \t]*/)?.[0] || '').replace(/\t/g, '    ').length;
+/** 같은 줄 안에서 다음 항목이 이어 나오면(… 2. 대풍칼국수 / … • 곰돌이왕만두) 그 앞에서 자른다. */
+const cutInline = (s: string) => s.split(/\s+(?=\d+[.)]\s+\S)|\s+(?=[•]\s)/)[0];
+
+/**
+ * 원문 rawLines[i] 줄에서 이름(n) 뒤 글 + 그 가게에 딸린 줄만 돌려준다(최대 220자).
+ *  - 이름 줄에 설명이 있으면 그 줄(첫 줄바꿈)에서 끝. 단, 이름 줄보다 더 들여 쓴 하위 줄(   - 대표 메뉴: …)은 그 가게 것.
+ *  - 이름 줄이 제목뿐이면('1. 툇마루 (초당동)') 다음 항목(번호·같은 글머리표·**굵은 이름**·빈 줄) 전까지 설명 줄을 붙인다.
+ */
+function itemTail(rawLines: string[], i: number, cleanLine: string, end: number): string {
+  const raw = rawLines[i];
+  const base = indentOf(raw);
+  const bullet = BULLET_ITEM.test(raw);
+  const first = cutInline(cleanLine.slice(end));
+  const headerOnly = stripNoise(first).replace(LEAD_JUNK, '').length < MIN_REASON;
+  const out = [first];
+  let gap = false;
+  for (let k = i + 1; k < rawLines.length && out.join('\n').length < 220; k++) {
+    const line = rawLines[k];
+    if (!line.trim()) { gap = true; continue; }
+    if (indentOf(line) > base) { out.push(cutInline(plainText(line))); continue; } // 하위 줄 = 이 가게 설명
+    const sibling = NUM_ITEM.test(line) || HEAD_ITEM.test(line) || (bullet && BULLET_ITEM.test(line));
+    if (!headerOnly || gap || sibling) break; // 다음 가게(또는 이름 줄에 이미 설명이 있음) → 첫 줄바꿈에서 끝
+    out.push(cutInline(plainText(line)));
+  }
+  return out.join('\n').slice(0, 220);
+}
+
+/**
+ * 답변 원문에서 가게 이름이 나오는 곳마다 그 가게 항목(itemTail: 이름 줄 + 딸린 하위 줄, 다음 가게 전까지)만 보고,
+ * 괄호 동네명·주소·전화를 뺀 뒤 메뉴·특징·분위기가 가장 풍부한 1~2문장(20~110자)을 고른다. 없으면 ''.
+ */
+export function richReasonOf(text: string, name: string, min = 20, max = 110): string {
+  const rawLines = (text || '').split('\n');
+  const names = Array.from(new Set([name, (name || '').replace(/\s+/g, '')])).filter((n) => n.length >= 2);
+  let best = { s: '', r: -1 };
+  for (const n of names) {
+    for (let li = 0; li < rawLines.length; li++) {
+      const clean = plainText(rawLines[li]);
+      for (let at = clean.indexOf(n); at >= 0; at = clean.indexOf(n, at + n.length)) {
+        let tail = itemTail(rawLines, li, clean, at + n.length);
+        if (/^[은는이가을를와과도의에]/.test(tail)) tail = n + tail; // '툇마루는 흑임자라떼로…' → 이름째 한 문장(끊긴 조각 아님)
+        const parts = tail.split(/\n|(?<=[.!?。])\s+/).map((s) => s.trim()).filter((s) => s && !NOISE_LINE.test(s.replace(/^[\s\-*•·]+/, '')))
+          .map(cleanPart).filter(Boolean);
+        const units: string[] = [];
+        parts.forEach((s, i) => {
+          units.push(s);
+          if (parts[i + 1]) units.push(`${s}${/[.!?。]$/.test(s) ? ' ' : ' · '}${parts[i + 1]}`);
+        });
+        for (const u of units) {
+          if (u.length < min || u.length > max) continue;
+          const r = richness(u);
+          if (r > best.r) best = { s: u, r };
+        }
+      }
+    }
+  }
+  return best.s;
+}
+
+/** AI별 실제 추천 이유(그 가게를 추천한 응답에서 richReasonOf, 공식 서비스 순서, 최대 max개, 같은 문장 중복 없음). */
+export function aiReasonsOf(input: BoardInput, entityId: string, name: string, max = 3): { ai: string; text: string }[] {
+  const out: { ai: string; text: string }[] = [];
+  const nameOf = new Map(input.models.map((m) => [m.model_id, officialModelName(m.model_id, m.name)]));
+  const rs = input.responses.filter((r) => r.status === 'ok' && r.entities.some((e) => e.id === entityId))
+    .map((r) => ({ ai: nameOf.get(r.model_id) || officialModelName(r.model_id), text: richReasonOf(r.response_text || '', name) }))
+    .filter((x) => x.text)
+    .sort((a, b) => surfaceOrder(a.ai) - surfaceOrder(b.ai));
+  for (const x of rs) {
+    if (out.length >= max) break;
+    if (out.some((o) => o.ai === x.ai || o.text === x.text)) continue;
+    out.push(x);
+  }
+  return out;
+}
+
 // ---------- 통계 ----------
 /** 95% 윌슨 신뢰구간. 표본이 작아도 0~1 밖으로 나가지 않는다. */
 export function wilson(mentions: number, trials: number, z = 1.96): [number, number] {

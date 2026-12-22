@@ -38,7 +38,7 @@ export function CheckHeader({ regions, region, onRegion, onLocate, category, ava
   return (
     <header className="sticky top-0 z-20 border-b border-[#ECEEF2] bg-white">
       <div className="mx-auto flex h-14 w-full max-w-[880px] items-center gap-2 px-4">
-        <Link href="/" className="flex shrink-0 items-center gap-1.5 rounded-lg" aria-label="거품체크 처음 화면">
+        <Link href="/check" className="flex shrink-0 items-center gap-1.5 rounded-lg" aria-label="거품체크 처음 화면">
           <ShieldLens className="h-7 w-7" />
           <span className="text-[18px] font-extrabold tracking-[-0.02em] text-[#191F28]">거품체크</span>
         </Link>

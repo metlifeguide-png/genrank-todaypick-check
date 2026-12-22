@@ -2,20 +2,23 @@
 // 상단 조작부: 지역 셀렉트 Pill · 내 위치 버튼 · 카테고리 탭(라인 아이콘) · AI 의사결정 퀵 필터 + '어제 먹은 곳 제외' 스위치 · 하단 투표 바.
 import type { AiFilter } from '@/lib/insights';
 import type { Region } from '@/lib/types';
-import { Locate } from './Icons';
+import { Chevron, Locate } from './Icons';
 import { FoodLine, TAB_LABEL, kindOf } from './FoodIcons';
 
 export function RegionPill({ regions, region, onRegion }: { regions: Region[]; region: string; onRegion: (slug: string) => void }) {
+  const currentLabel = regions.find((r) => r.slug === region)?.name ?? regions[0]?.name ?? '불러오는 중…';
   return (
-    <label className="relative flex h-9 min-w-0 max-w-[180px] items-center rounded-full bg-soft transition-colors focus-within:ring-2 focus-within:ring-ink hover:bg-[#E8EBEF]">
-      <span className="sr-only">지역</span>
-      {/* 화살표는 브라우저 기본 1개만 쓴다(커스텀 꺾쇠를 덧그리면 환경에 따라 2개가 겹쳐 보임). */}
-      <select value={region} onChange={(e) => onRegion(e.target.value)}
-        className="h-full w-full min-w-0 cursor-pointer truncate rounded-full bg-transparent pl-4 pr-3 text-[14px] font-semibold text-ink outline-none">
+    // 보이는 건 글자 + 꺾쇠(flex 정중앙)뿐이고, 투명한 네이티브 select 를 그 위에 덮는다 —
+    // Windows·Edge 기본 ▼와 꺾쇠가 겹치거나 글자가 위로 뜨지 않으면서, 모바일·데스크톱 기본 드롭다운·키보드 조작은 그대로.
+    <div className="relative flex h-9 min-w-0 max-w-[180px] items-center gap-1 rounded-full bg-soft pl-4 pr-3 transition-colors focus-within:ring-2 focus-within:ring-ink hover:bg-[#E8EBEF]">
+      <span className="min-w-0 truncate text-[14px] font-semibold text-ink" aria-hidden="true">{currentLabel}</span>
+      <Chevron className="pointer-events-none h-4 w-4 shrink-0 text-body" />
+      <select value={region} onChange={(e) => onRegion(e.target.value)} aria-label="지역 선택"
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
         {regions.length === 0 && <option value="">불러오는 중…</option>}
         {regions.map((r) => <option key={r.slug} value={r.slug}>{r.name}</option>)}
       </select>
-    </label>
+    </div>
   );
 }
 
